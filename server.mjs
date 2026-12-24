@@ -211,6 +211,8 @@ async function json(req, max = MAX_JSON) {
 // ---- 화면 파일: 만들 때 적어 둔 목록(files.json)에 있는 것만 보냅니다.
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", woff2: "font/woff2" };
 const screens = new Map();
+// 화면을 열어 둔 사이에 사이트가 바뀌었는지 브라우저가 알 수 있게 보내는 값입니다.
+const VERSION = crypto.createHash("sha256").update(fs.readFileSync(path.join(HERE, "app", "files.json"))).digest("hex").slice(0, 12);
 for (const [name, tag] of Object.entries(JSON.parse(fs.readFileSync(path.join(HERE, "app", "files.json"), "utf8")))) {
   const ext = name.split(".").pop(), open = name.startsWith("login/"), at = open ? name : name.replace(/^app\//, "");
   screens.set(at === "index.html" ? "/" : at === "login/index.html" ? "/login" : `/${at}`, { file: path.join(HERE, name), open, text: /^(html|js|json)$/.test(ext), html: ext === "html", type: TYPES[ext], tag: `"${tag}${ATTACH ? "a" : ""}"` });
@@ -317,7 +319,7 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   if (p === "/api/state" && get) {
-    const headers = me.until - Date.now() < SESSION - DAY ? { "set-cookie": cookie(req, ticket(me.id), SESSION / 1000) } : {};
+    const headers = { "x-version": VERSION, ...(me.until - Date.now() < SESSION - DAY ? { "set-cookie": cookie(req, ticket(me.id), SESSION / 1000) } : {}) };
     if (url.searchParams.get("since") === String(S.rev)) { res.writeHead(204, { "cache-control": "no-store", ...headers }); return res.end(); }
     const b = stateBody();
     return zips(req) ? send(res, 200, b.gz, { ...headers, "content-encoding": "gzip" }) : send(res, 200, b.plain, headers);

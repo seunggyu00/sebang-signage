@@ -3,7 +3,7 @@
 const docs = new Map(), types = new Map(), next = new Map(), subs = [];
 const pending = new Map(); // 올렸지만 아직 기록에 적지 않은 파일
 const NOFILES = document.documentElement.dataset.files === "off";
-let rev = 0, wrote = 0, down = 0, asked = 0;
+let rev = 0, wrote = 0, down = 0, asked = 0, version = "";
 const tell = (name, detail) => dispatchEvent(new CustomEvent(name, { detail }));
 const bad = code => Object.assign(Error(code), { code });
 
@@ -21,6 +21,9 @@ let reading = null;
 function read(now) { asked = Date.now(); return reading ||= (async () => {
   try {
     const r = await call("/api/state?since=" + rev + (now ? "&now" : ""), { signal: AbortSignal.timeout(20000) });
+    const v = r.headers.get("x-version") || "";
+    if (version && v && v !== version) tell("signage-new");
+    version = v || version;
     if (r.status !== 204) {
       const s = await r.json();
       // 내가 저장하기 전에 만들어진 답이면 버립니다. 다음 번에 다시 받습니다.
