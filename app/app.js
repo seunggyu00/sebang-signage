@@ -65,25 +65,28 @@ function marks(){
   for(const c of $("wall").children){const i=ids.indexOf(c.dataset.id),b=c.querySelector(".pick"),w=get(c.dataset.id);c.classList.toggle("on",i>=0);b.textContent=i<0?"고르기":`${i+1}번으로 고름`;b.disabled=!ready;const u=usedIn(c.dataset.id);c.querySelector(".tag").replaceChildren(...(u.length?[el("span",{className:"used",textContent:usedText(u)})]:[]),...(w&&needs(w)?[el("span",{textContent:"원본 필요"})]:[]));b.setAttribute("aria-pressed",i>=0);b.setAttribute("aria-label",`${w?.ko} ${i<0?"고르기":"빼기"}`)}
 }
 function chips(){$("chips").replaceChildren(...FILT.filter(([k])=>k!=="mine"||works.some(w=>w.mine)).map(([k,n])=>{const b=el("button",{textContent:n,onclick:()=>{filter=k;chips();wall();$("chips").querySelector("[aria-pressed=true]")?.focus()}});b.setAttribute("aria-pressed",k===filter);return b}))}
-let drag=null;
+let drag=null,held=false;
 const later2=()=>queueMicrotask(()=>notice());
 function tray(){
-  const f=document.activeElement?.dataset?.slot,fo=document.activeElement?.dataset?.off;
+  if(drag){held=true;return} // 끄는 중에 다시 그리면 끌기가 끊깁니다.
+  const f=document.activeElement?.dataset?.slot,fo=document.activeElement?.dataset?.off,fm=document.activeElement?.dataset?.step;
   if(!ids.includes(sel))sel=null;
-  const n=ids.length;$("count").textContent=`${mname(month)} · ${n} / ${MAX}점`;
+  const n=ids.length;$("tip").textContent=n>1?"◀ ▶를 누르거나 그림을 끌어서 순서를 바꿀 수 있어요":n?"":"그림을 고르면 여기에 순서대로 들어가요";$("count").textContent=`${mname(month)} · ${n} / ${MAX}점`;
   $("strip").replaceChildren(...Array.from({length:Math.max(MAX,n)},(_,i)=>{
     const w=get(ids[i]),num=el("span",{textContent:i+1});
-    if(!w)return el("li",{className:"empty"},num);
-    const b=el("button",{draggable:true,onclick:()=>{sel=sel===w.id?null:w.id;tray()}},el("img",{src:thumb(w),alt:"",draggable:false}));
+    const drop=li=>{li.ondragover=e=>{if(!drag)return;e.preventDefault();const from=ids.indexOf(drag);if(from!==i)li.classList.add("over",from<i?"after":"before")};li.ondragleave=()=>li.classList.remove("over","after","before");
+      li.ondrop=e=>{e.preventDefault();li.classList.remove("over","after","before");const id=drag;drag=null;held=false;if(id&&id!==ids[i]&&ids.includes(id))shift(id,Math.min(i,ids.length-1));else tray()};return li};
+    if(!w)return drop(el("li",{className:"empty"},num));
+    const b=el("button",{draggable:true,title:"끌어서 순서 바꾸기",onclick:()=>{sel=sel===w.id?null:w.id;tray()}},el("img",{src:thumb(w),alt:"",draggable:false}));
     b.dataset.slot=w.id;b.setAttribute("aria-label",`${i+1}번 ${w.ko}`);b.setAttribute("aria-pressed",sel===w.id);
     const off=el("button",{type:"button",className:"out1",title:"빼기",onclick:()=>{const i=ids.indexOf(w.id);toggle(w.id);const l=$("strip").querySelectorAll(".out1");l[Math.min(i,l.length-1)]?.focus()}},el("i",{textContent:"×"}));off.dataset.off=w.id;off.setAttribute("aria-label",`${i+1}번 ${w.ko} 빼기`);
-    const li=el("li",{},b,num,off);
+    const step=(d,t)=>{const s=el("button",{type:"button",className:"step "+(d<0?"prev":"next"),title:t,onclick:()=>shift(w.id,ids.indexOf(w.id)+d)},el("i",{textContent:d<0?"◀":"▶"}));s.dataset.step=d+w.id;s.setAttribute("aria-label",`${i+1}번 ${w.ko} ${t}`);return s};
+    const li=drop(el("li",{},b,num,...(i>0?[step(-1,"앞으로 옮기기")]:[]),...(i<n-1?[step(1,"뒤로 옮기기")]:[]),off));
     b.ondragstart=e=>{drag=w.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",w.id)};
-    b.ondragend=()=>{drag=null};
-    li.ondragover=e=>{if(drag){e.preventDefault();li.classList.add("over")}};li.ondragleave=()=>li.classList.remove("over");
-    li.ondrop=e=>{e.preventDefault();if(drag&&drag!==w.id)shift(drag,ids.indexOf(w.id));else li.classList.remove("over");drag=null};
+    b.ondragend=()=>{drag=null;if(held){held=false;tray()}};
     return li}));
   if(fo)$("strip").querySelector(`[data-off="${CSS.escape(fo)}"]`)?.focus();
+  if(fm){const id=fm.replace(/^-?1/,""),q=d=>$("strip").querySelector(`[data-step="${CSS.escape(d+id)}"]`);(q(fm[0]==="-"?-1:1)||q(fm[0]==="-"?1:-1))?.focus()}
   if(f)$("strip").querySelector(`[data-slot="${CSS.escape(f)}"]`)?.focus();
   const i=ids.indexOf(sel);$("move").hidden=i<0;
   if(i>=0){$("mname").textContent=`${i+1}. ${get(sel)?.ko||""}`;$("fwd").disabled=i===0;$("back").disabled=i===n-1}

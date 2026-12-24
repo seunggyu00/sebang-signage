@@ -60,7 +60,10 @@ input,textarea{width:100%;min-height:44px;font-size:16px;border:1px solid var(--
 #strip .empty{border:1px dashed #6c8c90;border-radius:3px}
 #strip .empty span{background:none;color:#c3d6d6}
 #strip [aria-pressed=true]{box-shadow:0 0 0 3px #ff9d6b}
-#strip .over{opacity:.45}
+#strip .over::before{content:"";position:absolute;z-index:2;top:-4px;bottom:-4px;width:4px;border-radius:2px;background:#ff9d6b;pointer-events:none}#strip .before::before{left:-6px}#strip .after::before{right:-6px}
+#strip [draggable]{cursor:grab}#strip [draggable]:active{cursor:grabbing}#tip{font-size:14px;color:#c3d6d6}
+#tray #strip .step{position:absolute;bottom:0;width:34px;height:34px;min-height:0;padding:4px;background:none;overflow:visible;display:grid;place-items:end start}#tray #strip .prev{left:0}#tray #strip .next{right:0;place-items:end}
+#strip .step i{display:grid;place-items:center;width:26px;height:24px;border-radius:4px;background:#0f1c1fe6;border:1px solid #ffffffb3;color:#fff;font:600 12px/1 sans-serif}#strip .step:hover i,#strip .step:focus-visible i{background:var(--hot);border-color:#fff}
 #move strong{flex:1 1 140px;font-weight:500}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tray,220px) + 14px);z-index:6;background:#0b1517;color:#fff;border-radius:6px;padding:6px 8px 6px 16px;display:flex;gap:10px;align-items:center;width:max-content;max-width:calc(100vw - 32px);min-height:48px;box-shadow:0 6px 24px #0006}
 #toast button{background:none;border:0;color:#ff9d6b;flex:none}
@@ -90,7 +93,7 @@ dialog::backdrop{background:#071012cc}
 #show .bar{padding:10px max(3vw,16px);background:var(--deep);justify-content:center}
 #show button{background:transparent;color:#fff;border-color:#6c8c90}
 #show button[aria-pressed=true]{background:#fff;color:#14282c}
-@media(max-width:600px){#add{margin-left:0}.work{max-width:none;flex-basis:100%}#wall::after{display:none}#strip li{flex-basis:70px;height:58px}#tray button.main,#tray .bar button{padding-inline:12px}#state{flex-basis:100%}#count{flex-basis:100%}#tray .bar{gap:6px 8px}#tray .bar button{flex:1 1 40%;white-space:nowrap}#move strong{flex-basis:100%}}
+@media(max-width:600px){#add{margin-left:0}.work{max-width:none;flex-basis:100%}#wall::after{display:none}#strip li{flex-basis:76px;height:70px}#tip{flex-basis:100%}#tray button.main,#tray .bar button{padding-inline:12px}#state{flex-basis:100%}#count{flex-basis:100%}#tray .bar{gap:6px 8px}#tray .bar button{flex:1 1 40%;white-space:nowrap}#move strong{flex-basis:100%}}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:18px}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut);padding-inline:14px}
 .tabs [aria-selected=true]{color:var(--ink);border-color:var(--hot)}
@@ -219,7 +222,7 @@ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;bo
 </div></div></div>
 
 <section id="tray" aria-label="고른 그림">
-<div class="bar"><b id="count">0 / 10점</b><span id="state" role="status">불러오는 중</span><button id="allout" hidden>모두 빼기</button>
+<div class="bar"><b id="count">0 / 10점</b><span id="state" role="status">불러오는 중</span><span id="tip"></span><button id="allout" hidden>모두 빼기</button>
 <button id="orig" hidden></button><button id="size" hidden></button><button id="zip" class="main" hidden>내려받기</button><button id="play">미리보기</button></div>
 <div class="bar" id="move" hidden><strong id="mname"></strong><button id="fwd">앞으로</button><button id="back">뒤로</button><button id="out">빼기</button></div>
 <ol id="strip"></ol>
