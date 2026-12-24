@@ -2,7 +2,7 @@
   "name": "sebang-signage",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server.mjs" },
+  "scripts": { "files": "node files.mjs", "start": "node server.mjs" },
   "engines": { "node": "22.x" },
   "dependencies": { "@vercel/blob": "3.0.1" }
 }

@@ -148,29 +148,54 @@ if (!navigator.clipboard) Object.defineProperty(navigator, "clipboard", { value:
   const ok = document.execCommand("copy"); a.remove(); if (!ok) throw Error("copy");
 } } });
 
-// ---- 계정: 내 비밀번호 바꾸기, 관리자는 같이 쓰는 사람 추가와 삭제
+// ---- 계정: 내 비밀번호 바꾸기, 관리자는 같이 쓰는 사람의 이름 고치기, 추가, 삭제
 addEventListener("DOMContentLoaded", () => {
   const $ = i => document.getElementById(i), el = (t, p, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
-  const TEXT = { wrong: "지금 비밀번호가 맞지 않아요.", password: "비밀번호는 8자 이상으로 정해 주세요.", id: "아이디는 한글, 영문, 숫자로 2자에서 30자까지 정해 주세요.", exists: "이미 있는 아이디예요.", wait: "여러 번 틀려서 잠시 막혔어요. 15분 뒤에 다시 해 주세요." };
+  const TEXT = { wrong: "지금 비밀번호가 맞지 않아요.", password: "비밀번호는 8자 이상으로 정해 주세요.", id: "아이디는 한글, 영문, 숫자로 2자에서 30자까지 정해 주세요.", name: "이름은 30자까지 쓸 수 있어요.", gone: "이미 삭제된 계정이에요. 창을 닫았다가 다시 열어 주세요.", exists: "이미 있는 아이디예요.", wait: "여러 번 틀려서 잠시 막혔어요. 15분 뒤에 다시 해 주세요." };
   const say = (t, err) => { $("umsg").textContent = t; $("umsg").classList.toggle("err", !!err); };
   const attempt = async (fn, done) => { say(""); try { await fn(); say(done); return true; } catch (e) { say(TEXT[e.code] || "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.", true); return false; } };
+  const TABS = ["list", "add", "pass"];
+  const tab = t => TABS.forEach(x => { $("up-" + x).hidden = x !== t; $("ut-" + x).setAttribute("aria-selected", x === t); $("ut-" + x).tabIndex = x === t ? 0 : -1; });
+  const button = (text, label, onclick, more) => { const b = el("button", { type: "button", textContent: text, onclick, ...more }); b.setAttribute("aria-label", label); return b; };
+  function row(u) {
+    const li = el("li"), who = u.name || u.id;
+    const view = () => {
+      const rename = button(u.name ? "이름 고치기" : "이름 넣기", `${who} ${u.name ? "이름 고치기" : "이름 넣기"}`, edit);
+      const remove = button("삭제", `${who} 삭제`, async () => {
+        if (remove.textContent === "삭제") { remove.textContent = "정말 삭제하기"; remove.setAttribute("aria-label", `${who} 정말 삭제하기`); return; }
+        if (await attempt(() => post("/api/users", { id: u.id, remove: true }), `${who} 계정을 삭제했어요.`)) show().catch(() => {});
+      });
+      const sub = [u.name && u.id, u.admin && "관리자"].filter(Boolean).join(" · ");
+      li.replaceChildren(el("div", {}, el("b", { textContent: who }), ...(sub ? [el("small", { textContent: sub })] : [])), el("div", { className: "bs" }, rename, ...(u.admin ? [] : [remove])));
+      return rename;
+    };
+    const edit = () => {
+      const input = el("input", { value: u.name, maxLength: 30, autocomplete: "off" }), save = el("button", { className: "main", textContent: "저장" }), back = () => { say(""); view().focus(); };
+      const form = el("form", { onsubmit: async e => {
+        e.preventDefault(); const name = input.value.trim(); save.disabled = true;
+        if (await attempt(() => post("/api/users", { id: u.id, rename: true, name }), name ? `${u.id}의 이름을 ‘${name}’(으)로 저장했어요.` : `${u.id}의 이름을 지웠어요.`)) show().catch(() => {});
+        save.disabled = false;
+      } }, el("label", {}, `${u.id}의 이름`, input), save, el("button", { type: "button", textContent: "취소", onclick: back }));
+      form.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back(); } };
+      li.replaceChildren(form); input.focus(); input.select();
+    };
+    view(); return li;
+  }
   async function show() {
     const me = await (await call("/api/me")).json();
-    $("uid").textContent = me.admin ? `${me.id} (관리자)` : me.id;
-    $("uadmin").hidden = !me.admin;
-    $("ulist").replaceChildren(...(me.users || []).filter(u => !u.admin).map(u => {
-      const b = el("button", { type: "button", textContent: "삭제", onclick: async () => {
-        if (b.textContent === "삭제") { b.textContent = "정말 삭제하기"; return; }
-        if (await attempt(() => post("/api/users", { id: u.id, remove: true }), `${u.id} 계정을 삭제했어요.`)) show().catch(() => {});
-      } });
-      b.setAttribute("aria-label", `${u.id} 삭제`);
-      return el("li", {}, el("span", { textContent: u.id }), b);
-    }));
+    $("uid").textContent = [me.name, me.id, me.admin && "관리자"].filter(Boolean).join(" · ");
+    $("utabs").hidden = !me.admin;
+    $("ulist").replaceChildren(...(me.users || []).sort((a, b) => b.admin - a.admin || (a.name || a.id).localeCompare(b.name || b.id, "ko")).map(row));
+    return me;
   }
-  $("acct").onclick = async () => { say(""); try { await show(); $("users").showModal(); } catch {} };
+  for (const t of TABS) {
+    $("ut-" + t).onclick = () => { say(""); tab(t); };
+    $("ut-" + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(TABS.indexOf(t) + d) % 3]; say(""); tab(n); $("ut-" + n).focus(); } };
+  }
+  $("acct").onclick = async () => { say(""); try { const me = await show(); $("uadd").reset(); $("upass").reset(); tab(me.admin ? "list" : "pass"); $("users").showModal(); } catch {} };
   $("uclose").onclick = () => $("users").close();
   $("upass").onsubmit = async e => { e.preventDefault(); if (await attempt(() => post("/api/password", { now: $("unow").value, password: $("unew").value }), "비밀번호를 바꿨어요.")) e.target.reset(); };
-  $("uadd").onsubmit = async e => { e.preventDefault(); const id = $("nid").value.trim(); if (await attempt(() => post("/api/users", { id, password: $("npw").value }), `${id} 계정을 만들었어요.`)) { e.target.reset(); show().catch(() => {}); } };
+  $("uadd").onsubmit = async e => { e.preventDefault(); const id = $("nid").value.trim(), name = $("nname").value.trim(); if (await attempt(() => post("/api/users", { id, name, password: $("npw").value }), `${name || id} 계정을 만들었어요.`)) { e.target.reset(); tab("list"); show().catch(() => {}); } };
   $("logout").onclick = async () => { try { await post("/api/logout", {}); location.href = "/login"; } catch {} };
 });
 }

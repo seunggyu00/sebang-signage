@@ -130,6 +130,12 @@ async function check(id, pw) {
   const u = userOf(id), h = Buffer.from(await hash(pw, u?.salt || "0".repeat(32)), "hex");
   return !!u && crypto.timingSafeEqual(h, Buffer.from(u.hash, "hex"));
 }
+// 이름은 화면에 보여 주기만 합니다. 로그인에는 아이디를 씁니다. 비워 두면 이름을 지웁니다.
+function label(name) {
+  const n = String(name ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+  if (n.length > 30) throw fail(400, "name");
+  return n ? { name: n } : {};
+}
 // 관리자가 아직 없으면 SETUP_CODE를 아는 사람만 만들 수 있습니다. 나중에 SETUP_CODE를 새 값으로 바꾸면 관리자를 다시 정할 수 있습니다.
 const codeMark = s => crypto.createHmac("sha256", s.secret).update(`setup ${SETUP}`).digest("hex");
 const fresh = (s = S) => !Object.keys(s.users).length;
@@ -289,7 +295,7 @@ async function handle(req, res) {
   if (!me) throw p.startsWith("/api/") ? fail(401, "login") : fail(404, "none");
 
   if (p === "/api/logout" && req.method === "POST") return send(res, 200, { ok: true }, { "set-cookie": cookie(req, "", 0) });
-  if (p === "/api/me" && get) return send(res, 200, { id: me.id, admin: me.admin, ...(me.admin ? { users: Object.entries(S.users).map(([id, u]) => ({ id, admin: !!u.admin })) } : {}) });
+  if (p === "/api/me" && get) return send(res, 200, { id: me.id, name: userOf(me.id).name || "", admin: me.admin, ...(me.admin ? { users: Object.entries(S.users).map(([id, u]) => ({ id, name: u.name || "", admin: !!u.admin })) } : {}) });
   if (p === "/api/password" && req.method === "POST") {
     const b = await json(req, 4096), clear = gate([[`p ${me.id}`, 10]]);
     if (!(await check(me.id, String(b?.now ?? "").slice(0, 300)))) throw fail(403, "wrong");
@@ -300,10 +306,12 @@ async function handle(req, res) {
   }
   if (p === "/api/users" && req.method === "POST") {
     if (!me.admin) throw fail(403, "admin");
-    const b = await json(req, 4096), id = String(b?.id ?? "").trim(), u = b?.remove ? null : await newPass(id, String(b?.password ?? ""));
+    const b = await json(req, 4096), id = String(b?.id ?? "").trim(), name = label(b?.name);
+    const u = b?.remove || b?.rename ? null : await newPass(id, String(b?.password ?? ""));
     await change(s => {
       if (!still(s, me).admin) throw fail(403, "admin");
-      if (u) { if (Object.hasOwn(s.users, id)) throw fail(409, "exists"); s.users[id] = { ...u, admin: false }; }
+      if (u) { if (Object.hasOwn(s.users, id)) throw fail(409, "exists"); s.users[id] = { ...u, admin: false, ...name }; }
+      else if (b.rename) { if (!Object.hasOwn(s.users, id)) throw fail(400, "gone"); const { name: _, ...rest } = s.users[id]; s.users[id] = { ...rest, ...name }; }
       else { if (!Object.hasOwn(s.users, id) || s.users[id].admin) throw fail(400, "id"); delete s.users[id]; }
     });
     return send(res, 200, { ok: true });
