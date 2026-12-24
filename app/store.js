@@ -102,6 +102,23 @@ window.UP = (id, little) => types.has(id) ? `/api/files/${id}${little ? "/small"
 
 // 백업 파일은 HTML 파일로 쓰던 때와 같은 모양이라 서로 옮길 수 있습니다.
 const KEY = /^(works\/[\w%.-]+|months\/\d{4}-\d\d(-[1-9])?|asks\/\w+)$/;
+// 그림 추가 파일: 정해진 달에서 이름이 같은 하위 탭에 그림을 더하기만 합니다. 이미 있는 그림과 다른 기록은 건드리지 않습니다.
+async function addTo(j, get) {
+  if (!/^\d{4}-\d\d$/.test(j.month) || typeof j.name !== "string" || !Array.isArray(j.works) || !j.works.every(w => KEY.test("works/" + w?.id) && /^[0-9a-f]{32}$/.test(w.blob))) throw bad("file");
+  await read(true);
+  const at = c => `months/${j.month}-${c}`, all = [1, 2, 3, 4, 5, 6, 7, 8, 9], live = c => docs.has(at(c)) && !docs.get(at(c)).v.gone;
+  const c = all.find(c => live(c) && docs.get(at(c)).v.name === j.name) || all.find(c => c > 2 && !docs.has(at(c))) || all.find(c => !docs.has(at(c)));
+  if (!c) throw bad("tabs");
+  const old = docs.get(at(c))?.v || { name: j.name }, had = Array.isArray(old.ids) ? old.ids : [], more = j.works.filter(w => !had.includes(w.id));
+  if (had.length + more.length > 10) throw bad("many");
+  for (const w of more) if (!docs.has("works/" + w.id) && !types.has(w.blob)) { const b = await get(w.blob); if (!b) throw bad("file"); await putFile(w.blob, b); }
+  const ops = more.filter(w => !docs.has("works/" + w.id)).map(w => ({ k: "works/" + w.id, v: w, base: 0 })), text = JSON.stringify(ops);
+  if (more.length) ops.push({ k: at(c), v: { ...old, ids: [...had, ...more.map(w => w.id)], updatedAt: new Date().toISOString() }, base: base(at(c)) });
+  const files = Object.fromEntries([...pending].filter(([id]) => text.includes(id)));
+  if (ops.length) await post("/api/docs", { ops, files });
+  for (const id in files) pending.delete(id);
+  try { localStorage.setItem("sebang-period", `${j.month}-${c}`); } catch {}
+}
 window.STORE = {
   base,
   out: async only => {
@@ -116,6 +133,7 @@ window.STORE = {
     let j, get;
     if (zip) { const z = await JSZip.loadAsync(f); j = JSON.parse(await z.file("docs.json").async("string")); get = async id => { const e = z.file("blobs/" + id); return e ? new Blob([await e.async("arraybuffer")], { type: String(j.types?.[id] || "") }) : null; }; }
     else { j = JSON.parse(await f.text()); get = async id => { const b = j.blobs[id], s = atob(b.data), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: b.type }); }; }
+    if (j.app === "sebang-signage-add") return addTo(j, get);
     if (j.app !== "sebang-signage" || !Array.isArray(j.docs)) throw bad("file");
     for (const [k, v] of j.docs) if (!KEY.test(k) || !v || typeof v !== "object") throw bad("file");
     await read(true);
