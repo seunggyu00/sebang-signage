@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "node",
+  "regions": ["icn1"],
+  "functions": { "server.mjs": { "includeFiles": "{app,login}/**" } }
+}
